@@ -25,3 +25,13 @@
 .history-drawer{position:fixed;inset:0 auto 0 0;margin:0;width:min(320px,88vw);height:100dvh;max-height:100dvh;padding:20px 14px;background:#163c32;border:0}
 .history-drawer::backdrop{background:#142a2366}
 @media(max-width:760px){.history-inline{display:none}.history-toggle{display:inline-block}}
+.image-trigger{display:block;max-width:100%;padding:0;border:0;background:transparent;cursor:zoom-in}
+.image-preview{width:min(96vw,1600px);max-width:96vw;height:92dvh;max-height:92dvh;border:0;border-radius:12px;padding:0;background:#16221e;color:white}
+.image-preview::backdrop{background:#0b120ed9}
+.preview-frame{height:100%;display:flex;flex-direction:column}
+.preview-frame header{display:flex;align-items:center;gap:8px;padding:8px 12px}
+.preview-frame header span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.preview-frame button{background:#243b30;border-color:#587363}
+.preview-image-area{flex:1;min-height:0;overflow:auto}
+.preview-image-area img{display:block;width:100%;height:100%;object-fit:contain}
+.preview-image-area.original img{width:auto;height:auto;max-width:none;max-height:none;margin:auto}

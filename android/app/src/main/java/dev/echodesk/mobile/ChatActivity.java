@@ -177,21 +177,57 @@ public final class ChatActivity extends Activity {
             }
         }finally{c.disconnect();}
     }
+    private void addChatImage(String image,String name){
+        ImageView thumbnail=new ImageView(this);
+        thumbnail.setAdjustViewBounds(true);thumbnail.setMaxHeight(dp(220));
+        thumbnail.setContentDescription("放大預覽："+name);thumbnail.setFocusable(true);
+        conversation.addView(thumbnail);
+        pool.execute(()->{
+            try{
+                byte[] bytes;
+                if(image.startsWith("data:image/")){
+                    bytes=android.util.Base64.decode(image.substring(image.indexOf(',')+1),android.util.Base64.DEFAULT);
+                }else{
+                    try(InputStream in=new URL(image).openStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+                        byte[] chunk=new byte[8192];int n;
+                        while((n=in.read(chunk))!=-1)out.write(chunk,0,n);
+                        bytes=out.toByteArray();
+                    }
+                }
+                android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();
+                opts.inJustDecodeBounds=true;
+                android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,opts);
+                opts.inSampleSize=1;
+                while(Math.max(opts.outWidth,opts.outHeight)/opts.inSampleSize>2048)opts.inSampleSize*=2;
+                opts.inJustDecodeBounds=false;
+                android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,opts);
+                if(bitmap==null)return;
+                runOnUiThread(()->{
+                    thumbnail.setImageBitmap(bitmap);
+                    thumbnail.setOnClickListener(v->{
+                        ImageView full=new ImageView(this);full.setImageBitmap(bitmap);
+                        full.setScaleType(ImageView.ScaleType.FIT_CENTER);full.setContentDescription(name);
+                        android.app.AlertDialog viewer=new android.app.AlertDialog.Builder(this).setTitle(name)
+                            .setView(full).setPositiveButton("關閉",null).show();
+                        viewer.getWindow().setLayout(-1,-1);
+                    });
+                });
+            }catch(IOException|IllegalArgumentException ignored){}
+        });
+    }
     private void render(){
         updateAttachment();
         JSONArray chat=chats.get(service);conversation.removeAllViews();
         if(chat!=null)for(int i=0;i<chat.length();i++){
             JSONObject m=chat.optJSONObject(i);
-            StringBuilder text=new StringBuilder();text.append("user".equals(m.optString("role"))?"你":provider.getSelectedItem()).append("\n").append(!m.isNull("image")?"[圖片]\n":"").append(m.optString("content")).append("\n\n");
+            StringBuilder text=new StringBuilder();text.append("user".equals(m.optString("role"))?"你":provider.getSelectedItem()).append("\n").append(m.optString("content")).append("\n\n");
             JSONArray sources=m.optJSONArray("sources");
             if(sources!=null)for(int j=0;j<sources.length();j++){JSONObject source=sources.optJSONObject(j);if(source!=null)text.append(source.optString("title")).append("\n").append(source.optString("url")).append("\n");}
             TextView bubble=label(text.toString(),16);bubble.setTextIsSelectable(true);android.text.util.Linkify.addLinks(bubble,android.text.util.Linkify.WEB_URLS);conversation.addView(bubble);
+            if(!m.isNull("image"))addChatImage(m.optString("image"),"已送出的圖片");
             JSONObject f=m.optJSONObject("file");if(f!=null){
                 String link=BASE+"/api/files/"+Uri.encode(f.optString("id"));
-                if(f.optString("id").endsWith(".png")){
-                    ImageView preview=new ImageView(this);preview.setAdjustViewBounds(true);preview.setMaxHeight(dp(220));conversation.addView(preview);
-                    pool.execute(()->{try(InputStream stream=new URL(link).openStream()){android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();opts.inSampleSize=2;android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeStream(stream,null,opts);runOnUiThread(()->preview.setImageBitmap(bitmap));}catch(IOException ignored){}});
-                }
+                if(f.optString("id").endsWith(".png"))addChatImage(link,f.optString("name"));
                 Button fileButton=button("開啟 "+f.optString("name"));fileButton.setOnClickListener(v->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(link))));conversation.addView(fileButton);
             }
         }
