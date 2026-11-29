@@ -27,7 +27,10 @@ export function openHistory(file){
         coalesce((SELECT substr(trim(m.content),1,80) FROM messages m
                   WHERE m.session=s.id AND m.role='user' AND trim(m.content)!=''
                   ORDER BY m.pos LIMIT 1), s.title) AS title,
-        (SELECT count(*) FROM messages m WHERE m.session=s.id) AS messageCount
+        (SELECT count(*) FROM messages m WHERE m.session=s.id) AS messageCount,
+        (SELECT json_extract(m.extra,'$.file.id') FROM messages m
+         WHERE m.session=s.id AND m.role='assistant' AND json_extract(m.extra,'$.file.id') LIKE '%.png'
+         ORDER BY m.pos DESC LIMIT 1) AS generatedImage
       FROM sessions s
       WHERE ?='' OR instr(lower(s.title||' '||s.provider||' '||s.model),lower(?))>0
         OR EXISTS(SELECT 1 FROM messages m WHERE m.session=s.id

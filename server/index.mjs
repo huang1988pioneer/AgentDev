@@ -48,12 +48,14 @@ const server = http.createServer(async (req,res) => {
         if(bytes>24*1024*1024) return json(res,413,{error:'對話太長，請開始新對話。'});
         chunks.push(chunk);
       }
-      const controller=new AbortController();
-      res.on('close',()=>controller.abort());
       const body=JSON.parse(Buffer.concat(chunks).toString('utf8'));
       validateChat(body);
+      const controller=new AbortController();
+      // Finish saving an image even if the user reloads or closes the page.
+      if(body.messages.at(-1).mode!=='generate')res.on('close',()=>controller.abort());
       const result=await history.turn(body,()=>chat(body,controller.signal));
-      return json(res,200,result);
+      if(!res.destroyed)json(res,200,result);
+      return;
     }
     if(req.method==='GET' && (url.pathname==='/' || /^\/assets\/[\w.-]+$/.test(url.pathname))) {
       const path=url.pathname==='/' ? '/index.html' : url.pathname;

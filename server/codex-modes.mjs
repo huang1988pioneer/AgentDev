@@ -1,8 +1,3 @@
-import {readdir,readFile} from 'node:fs/promises';
-import {join} from 'node:path';
-import {homedir} from 'node:os';
-import {saveAsset} from './files.mjs';
-
 export function searchEvidence(events){
   const found=new Map();
   for(const event of events){
@@ -34,13 +29,5 @@ export async function codexMode(mode,conversation,invoke){
     const {text}=await invoke('根據以下研究筆記作答，包含結論、各子題證據、分歧與限制。保留與主張相符的完整來源網址。不要編造來源。\n'+conversation+'\n'+JSON.stringify(notes),{});
     return {text,sources:[...new Map(notes.flatMap(n=>n.sources).map(s=>[s.url,s])).values()]};
   }
-  const {events}=await invoke('使用原生 image_generation 工具製作一張圖片，依照最後一則使用者訊息以及附圖生成。完成後只簡短確認。\n'+conversation,{generate:true});
-  const thread=events.find(e=>e.type==='thread.started')?.thread_id;
-  if(!/^[0-9a-f-]{36}$/i.test(thread??''))throw Error('無法取得本次產圖工作階段。');
-  const dir=join(process.env.CODEX_HOME||join(homedir(),'.codex'),'generated_images',thread);
-  const entries=await readdir(dir,{withFileTypes:true}).catch(()=>[]);
-  const file=entries.find(f=>f.isFile()&&f.name.endsWith('.png'));
-  if(!file)throw Error('本次沒有產生圖片，請確認模型支援產圖並檢查帳戶額度。');
-  const asset=await saveAsset(await readFile(join(dir,file.name)),'echo-image.png',true);
-  return {text:'已製作圖片。',file:asset};
+  return invoke('使用原生 image_generation 工具製作一張圖片，依照最後一則使用者訊息以及附圖生成。完成後只簡短確認。\n'+conversation,{generate:true});
 }
