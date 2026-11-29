@@ -40,7 +40,9 @@ function Desk(){
  const [showHistory,setShowHistory]=useState(false);
  const select=key=>{choose(key);setOpen(false)};
  const activate=(key,provider)=>{select(provider);setActive(all=>({...all,[provider]:key}));setShowHistory(false)};
+ const conversation=useRef(null),readFromStart=useRef(null);
  const restore=s=>{
+   readFromStart.current=s.id;
    activate(s.id,s.provider);
    setSessions(all=>{
      const local=all[s.id];
@@ -59,7 +61,10 @@ function Desk(){
  };
  useEffect(()=>{keys.forEach(k=>load(k))},[]);
  const state=catalog[id],model=state?.models.find(m=>m.id===selection[id])?.id||state?.models[0]?.id||'';
- useEffect(()=>{end.current?.scrollIntoView({block:'nearest'})},[session.messages,sending,sid]);
+ useEffect(()=>{
+   if(readFromStart.current===sid&&conversation.current){conversation.current.scrollTop=0;readFromStart.current=null}
+   else end.current?.scrollIntoView({block:'nearest'});
+ },[session.messages,sending,sid]);
  const refresh=async()=>{setRefreshing(true);await load(id,true);setRefreshing(false)};
  const send=async()=>{
    if((!draft.trim()&&!photo)||sending||reading||!model)return;
@@ -83,7 +88,7 @@ function Desk(){
  <main><header className="top"><span>工作區 <em>/</em> <strong>{services[id][0]}</strong></span><div className="history-actions"><button className="history-toggle" onClick={()=>setShowHistory(true)}>歷史對話</button><button disabled={cli||(!messages.length&&!error&&!draft&&!photo&&!reading)} onClick={()=>activate(crypto.randomUUID(),id)}>＋ 新對話</button></div></header>
  <div className="work"><div className="meta"><div><label htmlFor="model">目前模型</label>{cli?<b>Claude Code · /model</b>:<select id="model" disabled={!model} value={model} onChange={e=>setSelection(all=>({...all,[id]:e.target.value}))}>{!model&&<option>{state?'模型不可用':'正在讀取…'}</option>}{state?.models.map(m=><option key={m.id} value={m.id}>{m.label}</option>)}</select>}</div><div className="quota"><label>訂閱剩餘額度</label>{state?.quotas.length?state.quotas.map((q,i)=><div className="limit" key={i}><span>{q.label}</span><meter min="0" max="100" value={q.remaining}/><strong>{q.remaining}%</strong>{q.reset&&<small>{new Date(q.reset).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})} 重置</small>}</div>):<small>{state?.detail||'正在查詢…'}</small>}
  {id==='grok'&&<a href="/?terminal=grok" target="_blank" rel="noreferrer">開啟額度查詢 ↗</a>}</div><button title="重新整理模型與額度" aria-label="重新整理模型與額度" className="refresh" disabled={refreshing} onClick={refresh}>{refreshing?'更新中…':'更新模型與額度'}</button></div>
- {cli&&open?<OfficialTerminal id="claude"/>:<><div className="conversation" aria-live="polite">{!messages.length&&!sending?<div className="welcome"><div className="motif" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/></div><h1>開始與 {services[id][0]} 對話</h1><p>{cli?'開啟官方終端，使用你的 Claude 訂閱。':'選擇模型，輸入第一則訊息。'}</p>{cli?<button className="primary" onClick={()=>setOpen(true)}>開啟 Claude Code ↗</button>:<div className="suggest">{['幫我整理想法','解釋一段程式碼','一起規劃專案'].map(s=><button key={s} onClick={()=>{edit(s+'：');input.current?.focus()}}>{s} ↗</button>)}</div>}</div>:messages.map((m,i)=><Message key={i} message={m} provider={services[id][0]}/>)}
+ {cli&&open?<OfficialTerminal id="claude"/>:<><div className="conversation" ref={conversation} aria-label="對話內容" aria-live="polite">{messages.length>0&&<h2 className="conversation-title">對話內容</h2>}{!messages.length&&!sending?<div className="welcome"><div className="motif" aria-hidden="true"><i/><i/><i/><i/><i/><i/><i/></div><h1>開始與 {services[id][0]} 對話</h1><p>{cli?'開啟官方終端，使用你的 Claude 訂閱。':'選擇模型，輸入第一則訊息。'}</p>{cli?<button className="primary" onClick={()=>setOpen(true)}>開啟 Claude Code ↗</button>:<div className="suggest">{['幫我整理想法','解釋一段程式碼','一起規劃專案'].map(s=><button key={s} onClick={()=>{edit(s+'：');input.current?.focus()}}>{s} ↗</button>)}</div>}</div>:messages.map((m,i)=><Message key={i} message={m} provider={services[id][0]}/>)}
  {sending&&<p>{session.pending.mode==='research'?'正在規劃子題、搜尋並整理報告…':session.pending.mode==='generate'?'正在製作圖片…':'等待 '+services[id][0]+' 回覆…'} <Elapsed started={session.pending.started}/> · 可切換或開新對話</p>}<div ref={end}/></div>
  {!cli&&<div className="compose">{reading&&<p>正在讀取附件…</p>}{error&&<p role="alert">{error} {session.failed&&(draft!==session.failed.draft||photo!==session.failed.photo)&&<button onClick={()=>update(sid,{draft:session.failed.draft,photo:session.failed.photo,mode:session.failed.mode})}>載入失敗的訊息</button>}</p>}{state&&!state.ready&&<p>登入指令 <code>{state.login}</code></p>}<div className="attachments">{id==='chatgpt'&&<select aria-label="回覆模式" value={mode} onChange={e=>update(sid,{mode:e.target.value})}><option value="chat">一般對話</option><option value="search">網頁搜尋</option><option value="research">深度研究</option><option value="generate">製作圖片</option></select>}<AttachmentPicker disabled={reading} onFile={attach}/>{photo&&<>{photo.image?<img src={photo.image} alt="待送出的圖片"/>:<span>{photo.file.name}{photo.file.id.endsWith('.mp4')?' · 取樣畫面分析':''}</span>}<button onClick={()=>setPhoto(null)}>移除附件</button></>}</div><div className="entry"><textarea onPaste={e=>{const file=e.clipboardData.files[0];if(file&&!reading){e.preventDefault();attach(file)}}} ref={input} aria-label="輸入訊息" placeholder={'傳訊息給 '+services[id][0]+'…'} value={draft} onChange={e=>edit(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();send()}}}/><button aria-label="送出訊息" disabled={(!draft.trim()&&!photo)||reading||sending||!model} onClick={send}>↑</button></div><small>Enter 送出 · Shift + Enter 換行</small></div>}</>}</div></main></div>
 }
