@@ -2,6 +2,7 @@ import http from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { assetPath, upload, serveAsset, readAttachment } from './files.mjs';
 import { parseImage } from './images.mjs';
 import { readFile, writeFile, unlink } from 'node:fs/promises';
 import { WebSocketServer } from 'ws';
@@ -25,6 +26,11 @@ const server = http.createServer(async (req,res) => {
   if (!localHost(req) || (req.headers.origin && !sameOrigin(req)) || req.headers['sec-fetch-site']==='cross-site') return json(res,403,{error:'僅供本機工作區使用。'});
   const url = new URL(req.url,'http://localhost');
   try {
+    if(req.method==='POST' && url.pathname==='/api/files'){
+      if(req.headers['content-type']!=='application/octet-stream')return json(res,415,{error:'請使用二進位檔案格式。'});
+      return json(res,201,await upload(req,url));
+    }
+    if(req.method==='GET' && url.pathname.startsWith('/api/files/'))return await serveAsset(url.pathname.slice(11),req,res);
     if(req.method==='GET' && url.pathname==='/api/sessions')return json(res,200,history.search(url.searchParams.get('q')??'',url.searchParams.get('offset')));
     if(req.method==='GET' && url.pathname.startsWith('/api/sessions/')){
       const record=history.detail(url.pathname.slice('/api/sessions/'.length));return json(res,record?200:404,record??{error:'找不到這個對話。'});
@@ -75,7 +81,25 @@ server.on('upgrade',(req,socket,head)=>{
       const attached=new Set();
       ws.on('message',async raw=>{
         try {
-          const {data,cols,rows,image}=JSON.parse(raw);
+          const {data,cols,rows,image,file}=JSON.parse(raw);
+          if(file){
+            const path=assetPath(file.id);
+            if(file.id.endsWith('.mp4')){
+              const {pages,text}=await readAttachment(file);
+              if(attached.size+pages.length>24)throw Error('終端附件已達上限，請重新開啟。');
+              const refs=[];
+              for(const page of pages){
+                const name='frame-'+randomUUID()+'.jpg',dest=join(homedir(),'.echo-desk','terminal',id,name);
+                attached.add(dest);await writeFile(dest,page.bytes,{flag:'wx'});refs.push(page.label+' @'+name);
+              }
+              if(ws.readyState===ws.OPEN)term.write(text+' '+refs.join(' ')+' ');
+            }else{
+              const name='file-'+randomUUID()+'.'+file.id.split('.').at(-1),dest=join(homedir(),'.echo-desk','terminal',id,name);
+              if(attached.size>=24)throw Error('終端附件已達上限。');
+              attached.add(dest);await writeFile(dest,await readFile(path),{flag:'wx'});if(ws.readyState===ws.OPEN)term.write('@'+name+' ');
+            }
+            return;
+          }
           if(image!=null){
             if(attached.size>=12)throw Error('本次終端的圖片已達上限，請重新開啟。');
             const img=parseImage(image),name='image-'+randomUUID()+'.'+img.type;

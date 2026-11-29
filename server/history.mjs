@@ -14,10 +14,11 @@ export function openHistory(file){
   const db=new DatabaseSync(file);
   db.exec('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000;');
   db.exec('CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY,provider TEXT NOT NULL,model TEXT NOT NULL,title TEXT NOT NULL,updated TEXT NOT NULL); CREATE TABLE IF NOT EXISTS messages(session TEXT REFERENCES sessions(id),pos INTEGER,role TEXT NOT NULL,content TEXT NOT NULL,image TEXT,PRIMARY KEY(session,pos)); CREATE INDEX IF NOT EXISTS recent_sessions ON sessions(updated DESC,id);');
+  if(!db.prepare('PRAGMA table_info(messages)').all().some(c=>c.name==='extra'))db.exec('ALTER TABLE messages ADD COLUMN extra TEXT');
   const metadata=db.prepare('SELECT * FROM sessions WHERE id=?');
   function detail(id){
     const session=metadata.get(id);if(!session)return null;
-    return {...session,messages:db.prepare('SELECT role,content,image FROM messages WHERE session=? ORDER BY pos').all(id)};
+    return {...session,messages:db.prepare('SELECT role,content,image,extra FROM messages WHERE session=? ORDER BY pos').all(id).map(({extra,...m})=>({...m,...JSON.parse(extra||'{}')}))};
   }
   function search(q='',offset=0){
     const term=q.trim(),start=Math.max(0,Number.parseInt(offset)||0);
@@ -32,24 +33,28 @@ export function openHistory(file){
     active.add(id);
     try{
       const old=detail(id),expected=old?.messages.length??0;
-      const same=(a,b)=>a?.role===b.role&&a.content===b.content&&(a.image??null)===(b.image??null);
+      const same=(a,b)=>a?.role===b.role&&a.content===b.content&&(a.image??null)===(b.image??null)&&(a.mode??'chat')===(b.mode??'chat')&&(a.file?.id??null)===(b.file?.id??null)&&(a.file?.name??null)===(b.file?.name??null);
       if(old){
         if(old.provider!==body.provider)throw conflict();
-        if(body.messages.length===expected-1 && body.model===old.model && body.messages.every((m,i)=>same(m,old.messages[i])))return {sessionId:id,reply:old.messages.at(-1).content};
+        if(body.messages.length===expected-1 && body.model===old.model && body.messages.every((m,i)=>same(m,old.messages[i])))return {sessionId:id,reply:old.messages.at(-1).content,message:old.messages.at(-1)};
         if(body.messages.length!==expected+1||!old.messages.every((m,i)=>same(body.messages[i],m)))throw conflict();
       }
-      const reply=await respond();
+      const result=await respond();
+      const reply=typeof result==='string'?result:result?.text;
+      const message={role:'assistant',content:reply};
+      if(result?.file)message.file=result.file;
+      if(result?.sources)message.sources=result.sources;
       if(!reply)throw Error('供應商未回傳文字。');
       db.exec('BEGIN IMMEDIATE');
       try{
         if((db.prepare('SELECT count(*) AS n FROM messages WHERE session=?').get(id).n)!==expected)throw conflict();
-        const title=body.messages[0].content.trim().slice(0,80)||'圖片對話';
+        const title=body.messages[0].content.trim().slice(0,80)||body.messages[0].file?.name||'圖片對話';
         db.prepare('INSERT INTO sessions VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET model=excluded.model,updated=excluded.updated').run(id,body.provider,body.model,title,new Date().toISOString());
-        const insert=db.prepare('INSERT INTO messages VALUES(?,?,?,?,?)');
-        for(const [i,m] of [...body.messages.slice(expected),{role:'assistant',content:reply}].entries())insert.run(id,expected+i,m.role,m.content,m.image??null);
+        const insert=db.prepare('INSERT INTO messages(session,pos,role,content,image,extra) VALUES(?,?,?,?,?,?)');
+        for(const [i,m] of [...body.messages.slice(expected),message].entries())insert.run(id,expected+i,m.role,m.content,m.image??null,JSON.stringify({file:m.file??undefined,mode:m.mode??undefined,sources:m.sources??undefined}));
         db.exec('COMMIT');
       }catch(e){db.exec('ROLLBACK');throw e;}
-      return {reply,sessionId:id};
+      return {reply,message,sessionId:id};
     }finally{active.delete(id);}
   }
   return {detail,search,turn,close:()=>db.close()};

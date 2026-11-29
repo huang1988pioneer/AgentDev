@@ -28,6 +28,10 @@ public final class ChatActivity extends Activity {
     private final Map<String,JSONArray> chats = new HashMap<>();
     private final Map<String,String> drafts = new HashMap<>();
     private final Map<String,String> images=new HashMap<>();
+    private final Map<String,JSONObject> files=new HashMap<>();
+    private static final String[] MODES={"chat","search","research","generate"};
+    private Spinner modePicker;
+    private LinearLayout conversation;
     private Button attach,historyButton;
     private final Map<String,String> sessions=new HashMap<>(), restoredModels=new HashMap<>();
     private final List<String> models = new ArrayList<>();
@@ -66,12 +70,13 @@ public final class ChatActivity extends Activity {
         HorizontalScrollView toolbar=new HorizontalScrollView(this);root.addView(toolbar);LinearLayout actions=new LinearLayout(this);toolbar.addView(actions);
         refresh=button("更新模型與額度");clear=button("新對話");terminal=button("官方終端");actions.addView(refresh);actions.addView(clear);actions.addView(terminal);historyButton=button("歷史對話");actions.addView(historyButton);historyButton.setOnClickListener(v->openHistory());
         quota=label("",13);notice=label("",14);root.addView(quota);root.addView(notice);
-        scroll=new ScrollView(this);transcript=label("",16);transcript.setTextIsSelectable(true);scroll.addView(transcript);
+        scroll=new ScrollView(this);conversation=new LinearLayout(this);conversation.setOrientation(LinearLayout.VERTICAL);scroll.addView(conversation);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        attach=button("附加圖片");root.addView(attach);attach.setOnClickListener(v->{
-            if(images.containsKey(service)){images.remove(service);updateAttachment();return;}
-            Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
-            intent.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/jpeg","image/png","image/webp"});startActivityForResult(intent,17);
+        modePicker=new Spinner(this);modePicker.setContentDescription("回覆模式");modePicker.setAdapter(options(Arrays.asList("一般對話","網頁搜尋","深度研究","製作圖片")));root.addView(modePicker);
+        attach=button("附加檔案");root.addView(attach);attach.setOnClickListener(v->{
+            if(files.containsKey(service)||images.containsKey(service)){files.remove(service);images.remove(service);updateAttachment();return;}
+            Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+            intent.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/jpeg","image/png","image/webp","application/pdf","text/plain","text/markdown","video/mp4"});startActivityForResult(intent,17);
         });
         draft=new EditText(this);draft.setHint("輸入訊息…");draft.setMaxLines(8);draft.setMinLines(6);root.addView(draft);
         send=button("送出訊息");send.setTextColor(Color.WHITE);send.setBackgroundTintList(ColorStateList.valueOf(Color.rgb(42,89,65)));root.addView(send);
@@ -113,7 +118,7 @@ public final class ChatActivity extends Activity {
                 String sid=rows.optJSONObject(index).optString("id");list.setEnabled(false);
                 pool.execute(()->{try{
                     JSONObject s=api("/api/sessions/"+sid,null);String key=s.getString("provider");JSONArray messages=s.getJSONArray("messages");
-                    runOnUiThread(()->{if(!dialog.isShowing())return;dialog.dismiss();chats.put(key,messages);sessions.put(key,sid);restoredModels.put(key,s.optString("model"));drafts.remove(key);images.remove(key);
+                    runOnUiThread(()->{if(!dialog.isShowing())return;dialog.dismiss();chats.put(key,messages);sessions.put(key,sid);restoredModels.put(key,s.optString("model"));drafts.remove(key);images.remove(key);files.remove(key);
                         if(key.equals(service)){draft.setText("");render();load(false);}else for(int i=0;i<NAMES.length;i++)if(NAMES[i].equalsIgnoreCase(key)){provider.setSelection(i);break;}
                     });
                 }catch(Exception e){runOnUiThread(()->{list.setEnabled(true);status.setText(e.getMessage());});}});
@@ -124,7 +129,7 @@ public final class ChatActivity extends Activity {
         previous.setOnClickListener(v->results.searchPage(results.offset-30));next.setOnClickListener(v->results.searchPage(results.offset+30));
         list.setOnItemClickListener((p,v,i,row)->results.open(i));dialog.show();results.searchPage(0);
     }
-    private void updateAttachment(){attach.setText(images.containsKey(service)?"已選圖片 · 移除":"附加圖片");}
+    private void updateAttachment(){attach.setText(files.containsKey(service)?files.get(service).optString("name")+" · 移除":images.containsKey(service)?"已選圖片 · 移除":"附加檔案");}
     @Override protected void onActivityResult(int request,int result,Intent intent){
         super.onActivityResult(request,result,intent);
         if(request!=17||result!=RESULT_OK||intent==null||intent.getData()==null)return;
@@ -133,28 +138,58 @@ public final class ChatActivity extends Activity {
         pool.execute(()->{
             try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){
                 String type=getContentResolver().getType(uri);
-                if(!Arrays.asList("image/jpeg","image/png","image/webp").contains(type))throw new IOException("請選擇 PNG、JPEG 或 WebP 圖片。");
+                if(!Arrays.asList("image/jpeg","image/png","image/webp").contains(type)){
+                    String name="";
+                    try(android.database.Cursor cursor=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){if(cursor!=null&&cursor.moveToFirst())name=cursor.getString(0);}
+                    if(!name.toLowerCase(Locale.ROOT).matches(".+\\.(pdf|txt|md|mp4)"))throw new IOException("支援 PDF、TXT、MD 與 MP4。");
+                    JSONObject file=upload(name,in);
+                    runOnUiThread(()->{files.put(key,file);images.remove(key);updateAttachment();});
+                    return;
+                }
                 byte[] buf=new byte[8192];int n;
                 while((n=in.read(buf))!=-1){if(out.size()+n>4*1024*1024)throw new IOException("每張圖片上限 4 MiB。");out.write(buf,0,n);}
                 String image="data:"+type+";base64,"+android.util.Base64.encodeToString(out.toByteArray(),android.util.Base64.NO_WRAP);
-                runOnUiThread(()->{images.put(key,image);updateAttachment();});
+                runOnUiThread(()->{files.remove(key);images.put(key,image);updateAttachment();});
             }catch(Exception e){runOnUiThread(()->notice.setText(e.getMessage()));}
             finally{runOnUiThread(()->{attach.setEnabled(!busy);send.setEnabled(!busy&&!models.isEmpty());});}
         });
     }
+    private JSONObject upload(String name,InputStream in)throws Exception{
+        HttpURLConnection c=(HttpURLConnection)new URL(BASE+"/api/files?name="+Uri.encode(name)).openConnection();
+        try{
+            c.setRequestMethod("POST");c.setDoOutput(true);c.setConnectTimeout(5000);c.setReadTimeout(90000);
+            c.setChunkedStreamingMode(65536);c.setRequestProperty("Content-Type","application/octet-stream");
+            long limit=(name.toLowerCase(Locale.ROOT).endsWith(".mp4")?64L:16L)*1024*1024,total=0;
+            try(OutputStream out=c.getOutputStream()){byte[] buf=new byte[65536];int n;while((n=in.read(buf))!=-1){total+=n;if(total>limit)throw new IOException("檔案超過大小上限。");out.write(buf,0,n);}}
+            int status=c.getResponseCode();try(BufferedReader reader=new BufferedReader(new InputStreamReader(status>=400?c.getErrorStream():c.getInputStream(),StandardCharsets.UTF_8))){
+                JSONObject data=new JSONObject(reader.readLine());if(status>=400)throw new IOException(data.optString("error"));return data;
+            }
+        }finally{c.disconnect();}
+    }
     private void render(){
         updateAttachment();
-        JSONArray chat=chats.get(service);StringBuilder text=new StringBuilder();
+        JSONArray chat=chats.get(service);conversation.removeAllViews();
         if(chat!=null)for(int i=0;i<chat.length();i++){
             JSONObject m=chat.optJSONObject(i);
-            text.append("user".equals(m.optString("role"))?"你":provider.getSelectedItem()).append("\n").append(!m.isNull("image")?"[圖片]\n":"").append(m.optString("content")).append("\n\n");
+            StringBuilder text=new StringBuilder();text.append("user".equals(m.optString("role"))?"你":provider.getSelectedItem()).append("\n").append(!m.isNull("image")?"[圖片]\n":"").append(m.optString("content")).append("\n\n");
+            JSONArray sources=m.optJSONArray("sources");
+            if(sources!=null)for(int j=0;j<sources.length();j++){JSONObject source=sources.optJSONObject(j);if(source!=null)text.append(source.optString("title")).append("\n").append(source.optString("url")).append("\n");}
+            TextView bubble=label(text.toString(),16);bubble.setTextIsSelectable(true);android.text.util.Linkify.addLinks(bubble,android.text.util.Linkify.WEB_URLS);conversation.addView(bubble);
+            JSONObject f=m.optJSONObject("file");if(f!=null){
+                String link=BASE+"/api/files/"+Uri.encode(f.optString("id"));
+                if(f.optString("id").endsWith(".png")){
+                    ImageView preview=new ImageView(this);preview.setAdjustViewBounds(true);preview.setMaxHeight(dp(220));conversation.addView(preview);
+                    pool.execute(()->{try(InputStream stream=new URL(link).openStream()){android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();opts.inSampleSize=2;android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeStream(stream,null,opts);runOnUiThread(()->preview.setImageBitmap(bitmap));}catch(IOException ignored){}});
+                }
+                Button fileButton=button("開啟 "+f.optString("name"));fileButton.setOnClickListener(v->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(link))));conversation.addView(fileButton);
+            }
         }
-        transcript.setText(text.toString());scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
+        scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
     }
     private JSONObject api(String path,JSONObject body)throws Exception{
         HttpURLConnection c=(HttpURLConnection)new URL(BASE+path).openConnection();
         try{
-            c.setConnectTimeout(5000);c.setReadTimeout(190000);
+            c.setConnectTimeout(5000);c.setReadTimeout(2000000);
             if(body!=null){
                 c.setRequestMethod("POST");c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");
                 try(OutputStream out=c.getOutputStream()){out.write(body.toString().getBytes(StandardCharsets.UTF_8));}
@@ -169,7 +204,7 @@ public final class ChatActivity extends Activity {
     }
     private void load(boolean force){
         final int rev=++version;final String key=service;
-        boolean claude=key.equals("claude");
+        boolean claude=key.equals("claude");modePicker.setVisibility(key.equals("chatgpt")?View.VISIBLE:View.GONE);
         terminal.setVisibility(claude||key.equals("grok")?View.VISIBLE:View.GONE);terminal.setText(claude?"Claude Code":"查額度");
         for(View v:new View[]{model,draft,send,attach})v.setVisibility(claude?View.GONE:View.VISIBLE);
         refresh.setEnabled(false);send.setEnabled(false);quota.setText("正在讀取訂閱資料…");
@@ -199,22 +234,22 @@ public final class ChatActivity extends Activity {
     }
     private void sendMessage(){
         int pos=model.getSelectedItemPosition();String text=draft.getText().toString().trim();
-        String image=images.get(service);
-        if(busy||(text.isEmpty()&&image==null)||pos<0||pos>=models.size())return;
+        String image=images.get(service);JSONObject file=files.get(service);String mode=service.equals("chatgpt")?MODES[modePicker.getSelectedItemPosition()]:"chat";
+        if(busy||(text.isEmpty()&&image==null&&file==null)||pos<0||pos>=models.size())return;
         final String key=service,selected=models.get(pos),sid=sessions.computeIfAbsent(service,k->UUID.randomUUID().toString());final JSONArray history=chats.getOrDefault(key,new JSONArray());
-        busy=true;for(View v:new View[]{historyButton,attach,draft,clear,refresh,send,provider,model})v.setEnabled(false);notice.setText("等待回覆…");
+        busy=true;for(View v:new View[]{modePicker,historyButton,attach,draft,clear,refresh,send,provider,model})v.setEnabled(false);notice.setText("等待回覆…");
         pool.execute(()->{
             String failure="";JSONArray updated=null;
             try{
                 JSONArray messages=new JSONArray();for(int i=0;i<history.length();i++)messages.put(history.get(i));
-                messages.put(new JSONObject().put("role","user").put("content",text).put("image",image));
+                messages.put(new JSONObject().put("role","user").put("content",text).put("image",image).put("file",file).put("mode",mode));
                 JSONObject data=api("/api/chat",new JSONObject().put("sessionId",sid).put("provider",key).put("model",selected).put("messages",messages));
-                updated=messages.put(new JSONObject().put("role","assistant").put("content",data.getString("reply")));
+                updated=messages.put(data.getJSONObject("message"));
             }catch(Exception e){failure=e.getMessage();}
             final JSONArray done=updated;final String error=failure;
             runOnUiThread(()->{if(isDestroyed())return;
-                if(done!=null){chats.put(key,done);images.remove(key);draft.setText("");render();}
-                busy=false;for(View v:new View[]{historyButton,attach,draft,clear,provider,model})v.setEnabled(true);notice.setText(error);load(true);
+                if(done!=null){chats.put(key,done);images.remove(key);files.remove(key);draft.setText("");render();}
+                busy=false;for(View v:new View[]{modePicker,historyButton,attach,draft,clear,provider,model})v.setEnabled(true);notice.setText(error);load(true);
             });
         });
     }

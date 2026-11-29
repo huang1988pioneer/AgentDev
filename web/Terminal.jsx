@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
-import ImagePicker,{readImage} from './ImagePicker';
+import AttachmentPicker,{readAttachment} from './AttachmentPicker';
 import {Terminal} from '@xterm/xterm';
 import {FitAddon} from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
@@ -24,5 +24,5 @@ export default function OfficialTerminal({id,resume=false}) {
     return ()=>{observer.disconnect();ws.onmessage=null;ws.onclose=null;ws.close();term.dispose()};
   },[id,attempt,resume]);
   const command=c=>{socket.current?.send(JSON.stringify({data:c+'\r'}));terminal.current?.focus()};
-  return <section className="terminal"><header><strong>{id==='claude'?'Claude Code':'Grok Build'}</strong><ImagePicker disabled={!connected} onFile={async file=>{try{const image=await readImage(file);socket.current.send(JSON.stringify({image}));setError('');terminal.current.focus()}catch(e){setError(e.message)}}}/><button disabled={!connected} onClick={()=>command('/model')}>選模型</button><button disabled={!connected} onClick={()=>command('/usage')}>查額度</button>{id==='claude'&&<button disabled={!connected} onClick={()=>command('/resume')}>歷史對話</button>}{!connected&&<button onClick={()=>retry(n=>n+1)}>重新連線</button>}</header>{error&&<p role="alert">{error}</p>}<div className="tty" ref={host}/><small>直接在官方終端輸入訊息。離開此頁會結束終端連線。</small></section>;
+  return <section className="terminal"><header><strong>{id==='claude'?'Claude Code':'Grok Build'}</strong><AttachmentPicker disabled={!connected} onFile={async file=>{try{const attachment=await readAttachment(file);socket.current.send(JSON.stringify(attachment));setError('');terminal.current.focus()}catch(e){setError(e.message)}}}/><button disabled={!connected} onClick={()=>command('/model')}>選模型</button><button disabled={!connected} onClick={()=>command('/usage')}>查額度</button>{id==='claude'&&<button disabled={!connected} onClick={()=>command('/resume')}>歷史對話</button>}{!connected&&<button onClick={()=>retry(n=>n+1)}>重新連線</button>}</header>{error&&<p role="alert">{error}</p>}<div className="tty" ref={host}/><small>直接在官方終端輸入訊息。離開此頁會結束終端連線。</small></section>;
 }
