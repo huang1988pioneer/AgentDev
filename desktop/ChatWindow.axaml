@@ -1,0 +1,15 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:web="clr-namespace:Avalonia.Controls;assembly=Avalonia.Controls.WebView"
+        x:Class="EchoDesk.ChatWindow"
+        Title="Echo Desk · AI 對話工作台" Width="1180" Height="820" MinWidth="480" MinHeight="460"
+        WindowState="Maximized" Background="#F7F7F1">
+  <Grid>
+    <web:NativeWebView Name="workspace" Background="#F7F7F1"/>
+    <StackPanel Name="offline" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12">
+      <TextBlock Text="無法連線至 Echo Desk" FontSize="24"/>
+      <TextBlock Text="啟動本機後端後，請重新連線。"/>
+      <Button Name="retry" Content="重新連線" HorizontalAlignment="Center"/>
+    </StackPanel>
+  </Grid>
+</Window>
