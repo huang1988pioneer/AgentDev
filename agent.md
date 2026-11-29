@@ -6,3 +6,4 @@
 - 只加入本次工作的原始碼、設定與必要文件。本機訂閱憑證、對話資料庫、個人圖片、相依套件目錄與建置產物應留在本機。
 - 後端變更執行 `npm test`；React 變更執行 `npm run build`；Avalonia 與 Android 變更分別執行 `dotnet build desktop -c Release` 與 `android/gradlew -p android assembleDebug`。
 - 推送後比對本機提交與遠端分支，回報提交連結及驗證結果。
+- 推送到 `main` 後追蹤「Release Echo Desk」工作流程至完成，核對該提交的 GitHub Release 和三個下載檔案，回報 Release 連結。

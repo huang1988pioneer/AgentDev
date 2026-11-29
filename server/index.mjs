@@ -58,7 +58,7 @@ const server = http.createServer(async (req,res) => {
     if(req.method==='GET' && (url.pathname==='/' || /^\/assets\/[\w.-]+$/.test(url.pathname))) {
       const path=url.pathname==='/' ? '/index.html' : url.pathname;
       const data=await readFile(new URL('../dist'+path,import.meta.url));
-      const mime=path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html';
+      const mime=path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':path.endsWith('.png')?'image/png':'text/html';
       res.writeHead(200,{'Content-Type':mime+'; charset=utf-8'});return res.end(data);
     }
     json(res,404,{error:'找不到頁面。'});

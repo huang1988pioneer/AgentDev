@@ -24,3 +24,18 @@ test('sessions survive restart, can be searched by replies, and enforce consiste
     assert.equal(store.detail(fresh.sessionId),null);
   }finally{store.close();await rm(dir,{recursive:true,force:true});}
 });
+
+test('an image-first conversation lists the first written question and counts every saved message', async()=>{
+  const store=openHistory(':memory:');
+  try{
+    const body={sessionId:randomUUID(),provider:'chatgpt',model:'model',messages:[{role:'user',content:'',image:'attached'}]};
+    await store.turn(body,async()=>'第一輪回覆');
+    assert.equal(store.search().items[0].title,'圖片對話');
+    const messages=[...store.detail(body.sessionId).messages,{role:'user',content:'第二輪提問'}];
+    await store.turn({...body,messages},async()=>'末輪關鍵字');
+    const [row]=store.search('末輪關鍵字').items;
+    assert.equal(row.title,'第二輪提問');
+    assert.equal(row.messageCount,4);
+    assert.equal(store.detail(row.id).messages[0].image,'attached');
+  }finally{store.close()}
+});

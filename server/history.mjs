@@ -22,7 +22,18 @@ export function openHistory(file){
   }
   function search(q='',offset=0){
     const term=q.trim(),start=Math.max(0,Number.parseInt(offset)||0);
-    const rows=db.prepare("SELECT s.* FROM sessions s WHERE ?='' OR instr(lower(title||' '||provider||' '||model),lower(?))>0 OR EXISTS(SELECT 1 FROM messages m WHERE m.session=s.id AND instr(lower(m.content),lower(?))>0) ORDER BY updated DESC,id LIMIT 31 OFFSET ?").all(term,term,term,start);
+    const rows=db.prepare(`
+      SELECT s.id, s.provider, s.model, s.updated,
+        coalesce((SELECT substr(trim(m.content),1,80) FROM messages m
+                  WHERE m.session=s.id AND m.role='user' AND trim(m.content)!=''
+                  ORDER BY m.pos LIMIT 1), s.title) AS title,
+        (SELECT count(*) FROM messages m WHERE m.session=s.id) AS messageCount
+      FROM sessions s
+      WHERE ?='' OR instr(lower(s.title||' '||s.provider||' '||s.model),lower(?))>0
+        OR EXISTS(SELECT 1 FROM messages m WHERE m.session=s.id
+                  AND instr(lower(m.content),lower(?))>0)
+      ORDER BY s.updated DESC,s.id LIMIT 31 OFFSET ?
+    `).all(term,term,term,start);
     return {items:rows.slice(0,30),next:rows.length>30?start+30:null};
   }
   const active=new Set();

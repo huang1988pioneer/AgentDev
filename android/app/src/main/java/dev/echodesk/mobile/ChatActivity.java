@@ -101,8 +101,7 @@ public final class ChatActivity extends Activity {
         Button search=button("搜尋"),previous=button("上一頁"),next=button("下一頁");controls.addView(search);controls.addView(previous);controls.addView(next);
         TextView status=label("",13);panel.addView(status);
         ListView list=new ListView(this);panel.addView(list,new LinearLayout.LayoutParams(-1,dp(240)));
-        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("歷史對話").setView(panel).setNegativeButton("關閉",null)
-            .setNeutralButton("Claude 歷史",(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(BASE+"/?terminal=claude&resume=1")))).create();
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("歷史對話").setView(panel).setNegativeButton("關閉",null).create();
         class Results {
             int offset,generation;String query="";JSONArray rows=new JSONArray();
             void searchPage(int start){
@@ -110,7 +109,7 @@ public final class ChatActivity extends Activity {
                 final String path="/api/sessions?q="+Uri.encode(query)+"&offset="+start;
                 pool.execute(()->{try{
                     JSONObject data=api(path,null);JSONArray items=data.getJSONArray("items");ArrayList<String> labels=new ArrayList<>();
-                    for(int i=0;i<items.length();i++){JSONObject s=items.getJSONObject(i);labels.add(s.getString("title")+"\n"+s.getString("provider")+" · "+s.getString("model"));}
+                    for(int i=0;i<items.length();i++){JSONObject s=items.getJSONObject(i);labels.add(s.getString("title")+"\n"+s.getString("provider")+" · "+s.getString("model")+(s.has("messageCount")?" · "+s.optInt("messageCount")+" 則訊息":""));}
                     runOnUiThread(()->{if(token!=generation||!dialog.isShowing())return;rows=items;list.setAdapter(new ArrayAdapter<>(ChatActivity.this,android.R.layout.simple_list_item_1,labels));list.setEnabled(true);status.setText(items.length()==0?"找不到對話。":"");previous.setEnabled(start>0);next.setEnabled(!data.isNull("next"));});
                 }catch(Exception e){runOnUiThread(()->{if(token==generation)status.setText(e.getMessage());});}});
             }

@@ -1,6 +1,6 @@
 # Echo Desk
 
-以同一台電腦上的訂閱帳戶，從 React 網頁、Avalonia 桌面或原生 Android 傳送文字。三端共用本機 Node.js 服務。ChatGPT、Grok 與 Gemini 的成功對話會連同圖片存入主機使用者家目錄的 `.echo-desk/history.sqlite`。三端的「歷史對話」可以搜尋標題、訊息、模型與供應商，開啟舊對話後即可續聊。「新對話」會開始另一段紀錄。Claude 由官方終端保存，使用「Claude Code 歷史對話」開啟官方恢復選單。官方 CLI 依各自設定管理登入與工作階段。
+以同一台電腦上的訂閱帳戶，從 React 網頁、Avalonia 桌面或原生 Android 傳送文字。三端共用本機 Node.js 服務。ChatGPT、Grok 與 Gemini 的成功對話會連同圖片存入主機使用者家目錄的 `.echo-desk/history.sqlite`。三端的「歷史對話」可以搜尋標題、訊息、模型與供應商，開啟舊對話後即可續聊。「新對話」會開始另一段紀錄。Claude 由官方終端保存，可在 Claude Code 終端內點選「歷史對話」或輸入 `/resume`。網頁和桌面版可在歷史清單點選訊息數，從第一則開始查看完整對話。官方 CLI 依各自設定管理登入與工作階段。
 
 點選「附加檔案」可在每則訊息加入一個附件，也可單獨送出附件。
 
@@ -13,6 +13,14 @@
 ChatGPT 的回覆模式包含一般對話、網頁搜尋、深度研究與製作圖片。搜尋使用 Codex 即時網頁工具並顯示來源。深度研究會規劃兩個互補子題、分別檢索，再整理成報告，因此每次會使用多輪訂閱額度。產圖使用 Codex 的原生產圖工具，完成後可下載 PNG。工具可用性依模型與帳戶而定。
 
 檔案上傳後保存在主機家目錄的 `.echo-desk/files`，對話歷史會保留附件參照、生成圖片及搜尋來源。Claude Code 終端會把附件參照插入指令列，MP4 會附上取樣畫面，按 Enter 提交。
+
+## 下載版本
+
+每次推送到 `main`，GitHub Actions 都會測試、建置，並在 [Releases](https://github.com/huang1988pioneer/AgentDev/releases) 發布同一提交的三個下載檔案。
+
+- `EchoDesk-service.zip` 包含網頁與本機後端。解壓縮後，在該目錄執行 `npm.cmd ci --omit=dev` 和 `npm.cmd start`，以瀏覽器開啟工作區。
+- `EchoDesk-windows-x64.zip` 包含 Windows x64 桌面版與 .NET 執行環境。先啟動上述服務，再解壓縮並開啟 `EchoDesk.exe`。桌面版使用 Microsoft Edge WebView2。
+- `EchoDesk-android-debug.apk` 是供側載測試的 Android 版。連線方式見下方 Android 段落。GitHub 執行器使用臨時偵錯簽章，跨版本安裝若遇到簽章衝突，請先移除舊測試版。
 
 ## 啟動
 
