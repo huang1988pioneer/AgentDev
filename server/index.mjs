@@ -31,7 +31,7 @@ const server = http.createServer(async (req,res) => {
       return json(res,201,await upload(req,url));
     }
     if(req.method==='GET' && url.pathname.startsWith('/api/files/'))return await serveAsset(url.pathname.slice(11),req,res);
-    if(req.method==='GET' && url.pathname==='/api/sessions')return json(res,200,history.search(url.searchParams.get('q')??'',url.searchParams.get('offset')));
+    if(req.method==='GET' && url.pathname==='/api/sessions')return json(res,200,history.search(url.searchParams.get('q')??'',url.searchParams.get('offset'),url.searchParams.get('provider')??''));
     if(req.method==='GET' && url.pathname.startsWith('/api/sessions/')){
       const record=history.detail(url.pathname.slice('/api/sessions/'.length));return json(res,record?200:404,record??{error:'找不到這個對話。'});
     }

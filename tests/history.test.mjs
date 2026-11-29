@@ -18,6 +18,12 @@ test('sessions survive restart, can be searched by replies, and enforce consiste
     let release;const pending=store.turn(next,()=>new Promise(r=>release=r));
     await assert.rejects(store.turn(next,()=>assert.fail()),{status:409});release('第二次答案');await pending;
     assert.equal(store.detail(body.sessionId).messages.length,4);
+    await store.turn({...body,sessionId:randomUUID(),model:'another-model'},async()=>'答案 123');
+    await store.turn({...body,sessionId:randomUUID(),provider:'grok'},async()=>'答案 123');
+    assert.deepEqual(new Set(store.search('123',0,'chatgpt').items.map(s=>s.model)),new Set(['model','another-model']));
+    assert.equal(store.search('123',0,'chatgpt').items.length,2);
+    assert.equal(store.search('123',0,'grok').items.length,1);
+    assert.equal(store.search('123',0,'gemini').items.length,0);
     await assert.rejects(store.turn(body,()=>assert.fail()),{status:409});
     const fresh={...body,sessionId:randomUUID()};
     await assert.rejects(store.turn(fresh,async()=>{throw Error('failed')}));

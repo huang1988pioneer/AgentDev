@@ -64,11 +64,13 @@ public final class ChatActivity extends Activity {
             }
             v.setPadding(dp(16),dp(12)+top,dp(16),dp(12)+bottom);return i;
         });
-        TextView title=label("Echo Desk",27);title.setTypeface(null,Typeface.BOLD);root.addView(title);
+        LinearLayout heading=new LinearLayout(this);heading.setGravity(android.view.Gravity.CENTER_VERTICAL);root.addView(heading);
+        historyButton=button("歷史對話");heading.addView(historyButton);historyButton.setOnClickListener(v->openHistory());
+        TextView title=label("Echo Desk",27);title.setTypeface(null,Typeface.BOLD);heading.addView(title);
         provider=new Spinner(this);provider.setContentDescription("服務供應商");provider.setAdapter(options(Arrays.asList(NAMES)));root.addView(provider);
         model=new Spinner(this);model.setContentDescription("目前模型");root.addView(model);
         HorizontalScrollView toolbar=new HorizontalScrollView(this);root.addView(toolbar);LinearLayout actions=new LinearLayout(this);toolbar.addView(actions);
-        refresh=button("更新模型與額度");clear=button("新對話");terminal=button("官方終端");actions.addView(refresh);actions.addView(clear);actions.addView(terminal);historyButton=button("歷史對話");actions.addView(historyButton);historyButton.setOnClickListener(v->openHistory());
+        refresh=button("更新模型與額度");clear=button("新對話");terminal=button("官方終端");actions.addView(refresh);actions.addView(clear);actions.addView(terminal);
         quota=label("",13);notice=label("",14);root.addView(quota);root.addView(notice);
         scroll=new ScrollView(this);conversation=new LinearLayout(this);conversation.setOrientation(LinearLayout.VERTICAL);scroll.addView(conversation);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -95,18 +97,24 @@ public final class ChatActivity extends Activity {
         });
     }
     private void openHistory(){
+        final String historyProvider=service;
+        if(historyProvider.equals("claude")){
+            try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(BASE+"/?terminal=claude&resume=1")));}
+            catch(android.content.ActivityNotFoundException e){notice.setText("請在 Claude Code 終端輸入 /resume。");}
+            return;
+        }
         LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(12),0,dp(12),0);
         EditText term=new EditText(this);term.setSingleLine();term.setHint("搜尋訊息、標題或模型");panel.addView(term);
         LinearLayout controls=new LinearLayout(this);panel.addView(controls);
         Button search=button("搜尋"),previous=button("上一頁"),next=button("下一頁");controls.addView(search);controls.addView(previous);controls.addView(next);
         TextView status=label("",13);panel.addView(status);
-        ListView list=new ListView(this);panel.addView(list,new LinearLayout.LayoutParams(-1,dp(240)));
-        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle("歷史對話").setView(panel).setNegativeButton("關閉",null).create();
+        ListView list=new ListView(this);panel.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+        android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this).setTitle(NAMES[provider.getSelectedItemPosition()]+" 歷史對話").setView(panel).setNegativeButton("關閉",null).create();
         class Results {
             int offset,generation;String query="";JSONArray rows=new JSONArray();
             void searchPage(int start){
                 int token=++generation;offset=start;previous.setEnabled(false);next.setEnabled(false);list.setEnabled(false);status.setText("讀取中…");
-                final String path="/api/sessions?q="+Uri.encode(query)+"&offset="+start;
+                final String path="/api/sessions?provider="+Uri.encode(historyProvider)+"&q="+Uri.encode(query)+"&offset="+start;
                 pool.execute(()->{try{
                     JSONObject data=api(path,null);JSONArray items=data.getJSONArray("items");ArrayList<String> labels=new ArrayList<>();
                     for(int i=0;i<items.length();i++){JSONObject s=items.getJSONObject(i);labels.add(s.getString("title")+"\n"+s.getString("provider")+" · "+s.getString("model")+(s.has("messageCount")?" · "+s.optInt("messageCount")+" 則訊息":""));}
@@ -126,7 +134,11 @@ public final class ChatActivity extends Activity {
         Results results=new Results();
         search.setOnClickListener(v->{results.query=term.getText().toString();results.searchPage(0);});
         previous.setOnClickListener(v->results.searchPage(results.offset-30));next.setOnClickListener(v->results.searchPage(results.offset+30));
-        list.setOnItemClickListener((p,v,i,row)->results.open(i));dialog.show();results.searchPage(0);
+        list.setOnItemClickListener((p,v,i,row)->results.open(i));dialog.show();
+        android.view.Window window=dialog.getWindow();
+        window.setGravity(android.view.Gravity.START);
+        window.setLayout(Math.min(dp(360),getResources().getDisplayMetrics().widthPixels),android.view.ViewGroup.LayoutParams.MATCH_PARENT);
+        results.searchPage(0);
     }
     private void updateAttachment(){attach.setText(files.containsKey(service)?files.get(service).optString("name")+" · 移除":images.containsKey(service)?"已選圖片 · 移除":"附加檔案");}
     @Override protected void onActivityResult(int request,int result,Intent intent){

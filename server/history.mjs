@@ -20,7 +20,7 @@ export function openHistory(file){
     const session=metadata.get(id);if(!session)return null;
     return {...session,messages:db.prepare('SELECT role,content,image,extra FROM messages WHERE session=? ORDER BY pos').all(id).map(({extra,...m})=>({...m,...JSON.parse(extra||'{}')}))};
   }
-  function search(q='',offset=0){
+  function search(q='',offset=0,provider=''){
     const term=q.trim(),start=Math.max(0,Number.parseInt(offset)||0);
     const rows=db.prepare(`
       SELECT s.id, s.provider, s.model, s.updated,
@@ -32,11 +32,11 @@ export function openHistory(file){
          WHERE m.session=s.id AND m.role='assistant' AND json_extract(m.extra,'$.file.id') LIKE '%.png'
          ORDER BY m.pos DESC LIMIT 1) AS generatedImage
       FROM sessions s
-      WHERE ?='' OR instr(lower(s.title||' '||s.provider||' '||s.model),lower(?))>0
+      WHERE (?='' OR s.provider=?) AND (?='' OR instr(lower(s.title||' '||s.provider||' '||s.model),lower(?))>0
         OR EXISTS(SELECT 1 FROM messages m WHERE m.session=s.id
-                  AND instr(lower(m.content),lower(?))>0)
+                  AND instr(lower(m.content),lower(?))>0))
       ORDER BY s.updated DESC,s.id LIMIT 31 OFFSET ?
-    `).all(term,term,term,start);
+    `).all(provider,provider,term,term,term,start);
     return {items:rows.slice(0,30),next:rows.length>30?start+30:null};
   }
   const active=new Set();
